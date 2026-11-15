@@ -63,13 +63,16 @@ export interface NotificationPage {
 export interface InventoryItem {
   id: string;
   pharmacy_id: number;
+  drug_code: string | null;
   en_name: string | null;
   ar_name: string | null;
   price: number | null;
   units_count: number | null;
   dosage_form: string | null;
+  form_dosage?: string | null;
   drug_type: string | null;
   active_material: string | null;
+  active?: string | null;
   quantity: number | null;
 }
 
@@ -78,9 +81,11 @@ export interface InventoryPage {
   meta: { total: number; page: number; limit: number; lastPage: number };
 }
 
-export type InventoryUpdate = Omit<InventoryItem, 'id' | 'pharmacy_id' | 'quantity'> & {
+export type InventoryUpdate = Omit<InventoryItem, 'id' | 'pharmacy_id' | 'drug_code' | 'quantity'> & {
   quantity: 0 | 1;
 };
+
+export type InventoryCreate = InventoryUpdate;
 
 export interface Subscription {
   id: number;

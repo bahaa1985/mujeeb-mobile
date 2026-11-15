@@ -1,9 +1,12 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
 import { Tabs } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { notificationsApi } from '@/api';
 import type { TranslationKey } from '@/i18n';
+import { useAuth } from '@/providers/auth-provider';
 import { useSettings } from '@/providers/settings-provider';
 import { useColors } from '@/ui';
 
@@ -46,10 +49,17 @@ const tabs = [
 }[];
 
 export default function TabLayout() {
+  const { user } = useAuth();
   const { t, direction } = useSettings();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
+  const unreadNotifications = useQuery({
+    queryKey: ['notifications', 'badge', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: () => notificationsApi.list(1, 1),
+  });
+  const unreadCount = unreadNotifications.data?.unreadCount ?? 0;
 
   return (
     <Tabs
@@ -81,6 +91,18 @@ export default function TabLayout() {
           options={{
             title: t(label),
             tabBarLabel: t(label),
+            ...(name === 'notifications' && unreadCount > 0
+              ? {
+                  tabBarBadge: unreadCount > 99 ? '99+' : unreadCount,
+                  tabBarBadgeStyle: {
+                    backgroundColor: colors.danger,
+                    color: colors.surface,
+                    fontSize: 10,
+                    fontWeight: '700',
+                    minWidth: 18,
+                  },
+                }
+              : {}),
             tabBarIcon: ({ color, focused }) => (
               <View className="items-center justify-center">
                 <SymbolView

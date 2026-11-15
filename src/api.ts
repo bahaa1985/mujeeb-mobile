@@ -5,6 +5,7 @@ import type {
   AppNotification,
   Contact,
   InventoryItem,
+  InventoryCreate,
   InventoryPage,
   InventoryUpdate,
   Message,
@@ -60,6 +61,27 @@ api.interceptors.response.use(
   },
 );
 
+const postWithRateLimitRetry = async <T,>(url: string, data: unknown): Promise<T> => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return (await api.post<T>(url, data)).data;
+    } catch (error) {
+      if (!isAxiosError(error) || error.response?.status !== 429 || attempt >= 3) {
+        throw error;
+      }
+
+      const retryAfter = Number(error.response.headers['retry-after']);
+      const rateLimitReset = Number(error.response.headers['ratelimit-reset']);
+      const delaySeconds = Number.isFinite(retryAfter) && retryAfter > 0
+        ? retryAfter
+        : Number.isFinite(rateLimitReset) && rateLimitReset > 0
+          ? rateLimitReset
+          : 60;
+      await new Promise<void>((resolve) => setTimeout(resolve, delaySeconds * 1000 + 250));
+    }
+  }
+};
+
 export const errorMessage = (error: unknown, fallback: string) => {
   if (isAxiosError(error)) {
     const responseMessage = error.response?.data?.message ?? error.response?.data?.error;
@@ -110,8 +132,57 @@ export const inventoryApi = {
   count: async () => (await api.get<number>('/inventory/pharmacy')).data,
   list: async (params: { page: number; limit: number; search: string; stock: 'all' | 'in' | 'out' }) =>
     (await api.get<InventoryPage>('/inventory', { params })).data,
-  upload: async (rows: Record<string, unknown>[], pharmacyId: number) =>
-    (await api.post('/inventory/upload', { rows, pharmacy_id: pharmacyId })).data,
+  completeMissingItemsWithAI: async (items: {
+    index: number;
+    drug_code?: string | null;
+    ar_name: string | null;
+    en_name: string | null;
+    dosage_form: string | null;
+    units_count: number | string | null;
+    active_material: string | null;
+  }[]) =>
+    (await postWithRateLimitRetry<{ items: {
+      index: number;
+      ar_name: string | null;
+      en_name: string | null;
+      dosage_form: string | null;
+      units_count: number | null;
+      active_material: string | null;
+    }[] }>('/inventory/complete-missing', { items })).items,
+  upload: async (
+    rows: Record<string, unknown>[],
+    pharmacyId: number,
+    onProgress?: (completed: number, total: number) => void,
+  ) => {
+    const batchSize = 50;
+    let inserted = 0;
+    let updated = 0;
+    let message = '';
+
+    for (let start = 0; start < rows.length; start += batchSize) {
+      const result = await postWithRateLimitRetry<{
+        message: string;
+        inserted?: number;
+        updated?: number;
+      }>('/inventory/upload', {
+        rows: rows.slice(start, start + batchSize),
+        pharmacy_id: pharmacyId,
+      });
+      inserted += result.inserted ?? 0;
+      updated += result.updated ?? 0;
+      message = result.message;
+      onProgress?.(Math.min(start + batchSize, rows.length), rows.length);
+    }
+
+    return { message, inserted, updated };
+  },
+  create: async (item: InventoryCreate) => {
+    const { data } = await api.post<{ data: InventoryItem }>(
+      '/inventory',
+      item,
+    );
+    return data;
+  },
   update: async (id: string, data: InventoryUpdate) =>
     (await api.patch<{ success: boolean; message: string; data: InventoryItem }>(
       `/inventory/update/${encodeURIComponent(id)}`,

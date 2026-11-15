@@ -36,20 +36,20 @@ if (Platform.OS !== 'web') {
 export default function RootLayout() {
   useEffect(() => {
     if (Platform.OS === 'web') return;
-    void Notifications.setNotificationChannelAsync('notifications_v3', {
-      name: 'Notifications',
-      importance: Notifications.AndroidImportance.DEFAULT,
-      sound: 'notification_sound',
-    });
 
-    const receivedSubscription = Notifications.addNotificationReceivedListener(() => {
-      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    });
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
+    const handledResponses = new Set<string>();
+    const handleNotificationResponse = (response: Notifications.NotificationResponse) => {
+      const responseKey = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+      if (handledResponses.has(responseKey)) return;
+      handledResponses.add(responseKey);
+
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       const data = response.notification.request.content.data ?? {};
-      const contact = data.fromNumber ?? data.from_number ?? data.contactNumber ?? data.contact_number;
-      if (typeof contact === 'string' && contact) {
+      const contact = data.contactNumber
+        ?? data.fromNumber
+        ?? data.from_number
+        ?? data.contact_number;
+      if (typeof contact === 'string' && contact.trim()) {
         router.push({
           pathname: '/(app)/(tabs)/messages',
           params: { contactNumber: contact },
@@ -57,7 +57,32 @@ export default function RootLayout() {
       } else {
         router.push('/(app)/(tabs)/notifications');
       }
+
+      Notifications.clearLastNotificationResponse();
+    };
+
+    if (Platform.OS === 'android') {
+      void Notifications.setNotificationChannelAsync('notifications_v3', {
+        name: 'Notifications',
+        importance: Notifications.AndroidImportance.DEFAULT,
+        sound: 'notification_sound',
+      }).catch((error: unknown) => {
+        console.error('Failed to configure the Android notification channel:', error);
+      });
+    }
+
+    const receivedSubscription = Notifications.addNotificationReceivedListener(() => {
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     });
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(handleNotificationResponse);
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (response) handleNotificationResponse(response);
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to read the notification that opened the app:', error);
+      });
 
     return () => {
       receivedSubscription.remove();

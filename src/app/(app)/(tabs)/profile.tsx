@@ -1,15 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, Switch, Text, View } from 'react-native';
 import { z } from 'zod';
 
-import { errorMessage, usersApi } from '@/api';
+import { errorMessage, subscriptionApi, usersApi } from '@/api';
 import { useAuth } from '@/providers/auth-provider';
 import { useSettings } from '@/providers/settings-provider';
-import { ActionButton, AppText, Card, Divider, ErrorBanner, Field, Screen, useColors } from '@/ui';
+import { ActionButton, AppText, Card, Divider, ErrorBanner, Field, LoadingInline, Screen, useColors } from '@/ui';
 
 const createPasswordSchema = (minimumMessage: string, mismatchMessage: string) => z.object({
   password: z.string().min(8, minimumMessage),
@@ -21,11 +21,17 @@ const createPasswordSchema = (minimumMessage: string, mismatchMessage: string) =
 
 export default function ProfileScreen() {
   const { user, logout, updateUser } = useAuth();
-  const { t, theme, setTheme, language, setLanguage } = useSettings();
+  const { t, theme, setTheme, language, direction, setLanguage } = useSettings();
   const colors = useColors();
   const queryClient = useQueryClient();
+  const numberFormatter = new Intl.NumberFormat(language);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const subscription = useQuery({
+    queryKey: ['subscription', user?.pharmacy_id],
+    enabled: Boolean(user?.pharmacy_id),
+    queryFn: () => subscriptionApi.current(user!.pharmacy_id),
+  });
   const passwordSchema = createPasswordSchema(t('passwordTooShort'), t('passwordMismatch'));
   type PasswordForm = z.infer<typeof passwordSchema>;
   const { control, handleSubmit, reset, formState: { errors } } = useForm<PasswordForm>({
@@ -69,6 +75,58 @@ export default function ProfileScreen() {
       <Card>
         <AppText style={{ fontSize: 20, fontWeight: '700' }}>{user?.username}</AppText>
         <AppText muted>{user?.mobile}</AppText>
+      </Card>
+      <Card>
+        <AppText style={{ fontWeight: '700', fontSize: 17 }}>{t('subscriptionTitle')}</AppText>
+        {subscription.isLoading ? <LoadingInline /> : subscription.isError ? (
+          <>
+            <ErrorBanner message={t('requestFailed')} />
+            <ActionButton title={t('retry')} variant="secondary" onPress={() => void subscription.refetch()} />
+          </>
+        ) : subscription.data ? (
+          <>
+            <View style={{ flexDirection: direction === 'rtl' ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <AppText muted>{t('subscriptionStatus')}</AppText>
+              <AppText style={{
+                fontWeight: '700',
+                color: subscription.data.subscription_state === 'SUSPENDED' ? colors.warning : colors.success,
+              }}>
+                {subscription.data.subscription_state === 'ACTIVE'
+                  ? t('active')
+                  : subscription.data.subscription_state === 'SUSPENDED'
+                    ? t('suspended')
+                    : subscription.data.subscription_state}
+              </AppText>
+            </View>
+            <View style={{ flexDirection: direction === 'rtl' ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <AppText muted>{t('subscriptionPlan')}</AppText>
+              <AppText style={{ fontWeight: '600' }}>{subscription.data.plans?.name ?? t('notAvailable')}</AppText>
+            </View>
+            <View style={{ flexDirection: direction === 'rtl' ? 'row-reverse' : 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <AppText muted>{t('billingDueDate')}</AppText>
+              <AppText style={{ fontWeight: '600' }}>
+                {Number.isNaN(new Date(subscription.data.bill_due).getTime())
+                  ? t('notAvailable')
+                  : new Intl.DateTimeFormat(language).format(new Date(subscription.data.bill_due))}
+              </AppText>
+            </View>
+            <Divider />
+            <AppText style={{ fontWeight: '600' }}>{t('messagesUsage')}</AppText>
+            <AppText muted>
+              {numberFormatter.format(subscription.data.messages_used)} / {subscription.data.plans
+                ? numberFormatter.format(subscription.data.plans.messages_limit)
+                : t('notAvailable')}
+            </AppText>
+            <AppText style={{ fontWeight: '600' }}>{t('imagesUsage')}</AppText>
+            <AppText muted>
+              {numberFormatter.format(subscription.data.images_used)} / {subscription.data.plans
+                ? numberFormatter.format(subscription.data.plans.images_limit)
+                : t('notAvailable')}
+            </AppText>
+          </>
+        ) : (
+          <AppText muted>{t('noSubscription')}</AppText>
+        )}
       </Card>
       <ErrorBanner message={error} />
       {success ? <Text style={{ color: colors.success, fontWeight: '600' }}>{success}</Text> : null}
@@ -140,7 +198,7 @@ export default function ProfileScreen() {
         {user?.role_id === 2 ? (
           <ActionButton title={t('usersManagement')} variant="secondary" onPress={() => router.push('/(app)/users')} />
         ) : null}
-        <ActionButton title={t('logout')} variant="danger" onPress={() => void handleLogout()} />
+        <ActionButton title={t('logout')} variant='danger' onPress={() => void handleLogout()} />
       </Card>
     </Screen>
   );

@@ -139,12 +139,12 @@ export default function MessagesScreen() {
             {matchingContacts.map((contact) => (
               <Pressable key={contact.id} onPress={() => { setSelectedContactNumber(contact.contact_mobile); setRequestError(''); }}>
                 <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                  {/* <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
                     <Text style={{ color: colors.primary, fontWeight: '800' }}>{(contact.contact_name || contact.contact_mobile).slice(0, 1)}</Text>
-                  </View>
+                  </View> */}
                   <View style={{ flex: 1 }}>
-                    <AppText style={{ fontWeight: '700' }}>{contact.contact_name || contact.contact_mobile}</AppText>
-                    <AppText muted>{contact.contact_mobile}</AppText>
+                    {contact.contact_name && <AppText style={{ fontWeight: '700' }}>{contact.contact_name}</AppText>}
+                    {contact.contact_name === null && <AppText>{contact.contact_mobile}</AppText>}
                   </View>
                   {blockedNumbers.has(contact.contact_mobile) ? <AppText muted>●</AppText> : null}
                 </Card>

@@ -9,6 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.anonymous.mobile",
+      "googleServicesFile": "./GoogleService-Info.plist",
       "icon": "./assets/brand/launcher-icon.png"
     },
     "android": {

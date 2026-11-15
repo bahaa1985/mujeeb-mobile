@@ -60,7 +60,7 @@ export default function LoginScreen() {
   });
 
   return (
-    <View className="flex-1 bg-slate-950">
+    <View className="flex-1" style={{ backgroundColor: colors.background }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         className="flex-1"
@@ -118,7 +118,7 @@ export default function LoginScreen() {
                   />
                 )}
               />
-              <ActionButton variant='primary' title={t('login')} onPress={onSubmit} loading={submitting} />
+              <ActionButton variant="primary" title={t('login')} onPress={onSubmit} loading={submitting} />
             </View>
           </View>
         </ScrollView>

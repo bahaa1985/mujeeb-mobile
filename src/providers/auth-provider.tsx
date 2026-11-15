@@ -1,12 +1,11 @@
-import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
-import Constants from 'expo-constants';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { Alert } from 'react-native';
 
-import { authApi, setUnauthorizedHandler, usersApi } from '@/api';
-import { requestNotificationPermission } from '@/notifications';
+import { authApi, setUnauthorizedHandler } from '@/api';
+import { openNotificationSettings } from '@/notifications';
+import { registerPushToken } from '@/registerPushToken';
 import { authTokenStorage } from '@/storage';
+import { useSettings } from '@/providers/settings-provider';
 import type { User } from '@/types';
 
 interface AuthContextValue {
@@ -19,24 +18,43 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function registerDevicePushToken() {
-  if (Platform.OS === 'web' || !Device.isDevice) return;
-
-  if (!(await requestNotificationPermission())) {
-    console.warn('Notification permission was not granted; push token registration was skipped.');
-    return;
-  }
-
-  const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
-  if (!projectId) throw new Error('Expo project ID is required to register push notifications.');
-  const token = await Notifications.getExpoPushTokenAsync({ projectId });
-  await usersApi.savePushToken(token.data);
-}
-
 export function AuthProvider({ children }: React.PropsWithChildren) {
+  const { t } = useSettings();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const authOperationId = useRef(0);
+  const settingsPromptShown = useRef(false);
+
+  const registerAuthenticatedDevice = useCallback(async () => {
+    try {
+      const result = await registerPushToken();
+      if (result.status === 'settings-required' && !settingsPromptShown.current) {
+        settingsPromptShown.current = true;
+        Alert.alert(
+          t('notificationPermissionTitle'),
+          t('notificationPermissionSettingsMessage'),
+          [
+            {
+              text: t('notNow'),
+              style: 'cancel',
+            },
+            {
+              text: t('openSettings'),
+              onPress: () => {
+                void openNotificationSettings().catch((error: unknown) => {
+                  console.warn('Could not open notification settings:', error);
+                });
+              },
+            },
+          ],
+        );
+      } else if (result.status === 'permission-denied') {
+        console.warn('Notification permission was denied; push token registration was skipped.');
+      }
+    } catch (error) {
+      console.warn('Push registration failed:', error);
+    }
+  }, [t]);
 
   useEffect(() => setUnauthorizedHandler(() => {
     authOperationId.current += 1;
@@ -61,7 +79,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         if (mounted && operationId === authOperationId.current) {
           setUser(currentUser);
           if (currentUser) {
-            void registerDevicePushToken().catch((error) => console.warn('Push registration failed:', error));
+            void registerAuthenticatedDevice();
           }
         }
       })
@@ -75,7 +93,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         if (mounted && operationId === authOperationId.current) setLoading(false);
       });
     return () => { mounted = false; };
-  }, []);
+  }, [registerAuthenticatedDevice]);
 
   const login = useCallback(async (mobile: string, password: string) => {
     const operationId = ++authOperationId.current;
@@ -88,13 +106,13 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       }
       if (operationId === authOperationId.current) {
         setUser(loggedInUser);
-        await registerDevicePushToken().catch((error) => console.warn('Push registration failed:', error));
+        void registerAuthenticatedDevice();
       }
       return loggedInUser;
     } finally {
       if (operationId === authOperationId.current) setLoading(false);
     }
-  }, []);
+  }, [registerAuthenticatedDevice]);
 
   const logout = useCallback(async () => {
     const operationId = ++authOperationId.current;

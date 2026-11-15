@@ -3,6 +3,7 @@ import { File } from 'expo-file-system';
 import Fuse from 'fuse.js';
 import * as XLSX from 'xlsx';
 
+import { inventoryApi } from '@/api';
 import drugCardWorkbook from '../assets/data/DrugCard.xlsx';
 
 type DrugCardEntry = {
@@ -18,6 +19,14 @@ type DrugCardEntry = {
 };
 
 type InventoryRow = Record<string, unknown>;
+type InventorySpreadsheetResult = {
+  rows: InventoryRow[];
+};
+
+type InventorySpreadsheetOptions = {
+  inventoryExists?: boolean;
+  onCompletionProgress?: (completed: number, total: number) => void;
+};
 
 const moveQuantityToEnd = (text: string) => {
   const quantities: string[] = [];
@@ -81,51 +90,85 @@ const parseNumber = (value: unknown) => {
   return parsed;
 };
 
-export async function parseInventorySpreadsheet(sheetRows: unknown[][]): Promise<InventoryRow[]> {
+export async function parseInventorySpreadsheet(
+  sheetRows: unknown[][],
+  options: InventorySpreadsheetOptions = {},
+): Promise<InventorySpreadsheetResult> {
   if (sheetRows.length < 2) throw new Error('The spreadsheet must contain a header and at least one data row.');
   const headers = sheetRows[0].map((header) => String(header ?? '').trim().toLowerCase());
   const hasNames = ['a_name', 'e_name', 'ar_name', 'en_name'].some((header) => headers.includes(header));
-  if (!headers.includes('price') || !headers.includes('quantity') || !hasNames) {
-    throw new Error('The file must include price, quantity, and a_name or e_name columns.');
+  const hasCode = headers.includes('code') || headers.includes('drug_code');
+  if (!headers.includes('price') || !headers.includes('quantity')
+    || (!hasNames && !(options.inventoryExists && hasCode))) {
+    throw new Error('The file must include price, quantity, and a_name/e_name columns (or a code column for an existing inventory).');
   }
 
-  const drugs = await loadDrugCard();
+  const drugs = options.inventoryExists ? [] : await loadDrugCard();
   const exactEnglish = new Map<string, DrugCardEntry>();
   const exactArabic = new Map<string, DrugCardEntry>();
   for (const drug of drugs) {
     if (drug.e_name) exactEnglish.set(normalizeName(drug.e_name), drug);
     if (drug.a_name) exactArabic.set(normalizeName(drug.a_name), drug);
   }
-  const firstSectorFuse = new Fuse(drugs, {
-    keys: ['normalizedAFirstSector', 'normalizedEFirstSector'],
-    threshold: 0.2,
-    includeScore: true,
-  });
-
-  return sheetRows.slice(1)
-    .filter((row) => row.some((value) => value !== null && value !== undefined && value !== ''))
-    .map((row) => {
+  const firstSectorFuse = {
+    arabic: new Fuse(drugs, {
+      keys: ['normalizedAFirstSector'],
+      threshold: 0.2,
+      includeScore: true,
+    }),
+    english: new Fuse(drugs, {
+      keys: ['normalizedEFirstSector'],
+      threshold: 0.2,
+      includeScore: true,
+    }),
+  };
+  const lowConfidenceIndexes = new Set<number>();
+  const parsedRows = sheetRows.slice(1)
+    .filter((row) => row.some((value) => (
+      value !== null
+      && value !== undefined
+      && String(value).trim() !== ''
+    )))
+    .map((row, index) => {
       const source: Record<string, unknown> = {};
       headers.forEach((header, index) => { source[header] = row[index]; });
       let arName = String(source.ar_name ?? source.a_name ?? '').trim();
       let enName = String(source.en_name ?? source.e_name ?? '').trim();
+      const searchName = arName || enName;
+      const searchLanguage = arName ? 'arabic' : 'english';
+      const normalizedSearchName = normalizeName(searchName);
+
       if (!arName && enName) arName = exactEnglish.get(normalizeName(enName))?.a_name ?? '';
       if (!enName && arName) enName = exactArabic.get(normalizeName(arName))?.e_name ?? '';
 
-      const searchName = enName || arName;
-      const normalizedSearchName = normalizeName(searchName);
       const sectorResults = searchName
-        ? firstSectorFuse.search(normalizeName(firstSector(searchName)))
+        ? firstSectorFuse[searchLanguage].search(normalizeName(firstSector(searchName)))
         : [];
-      const candidates = sectorResults.length > 1
+      const fullNameResults = sectorResults.length
         ? new Fuse(sectorResults.map((result) => result.item), {
-          keys: ['normalizedAName', 'normalizedEName'],
-          threshold: 0.3,
+          keys: [searchLanguage === 'arabic' ? 'normalizedAName' : 'normalizedEName'],
+          threshold: 0.2,
+          includeScore: true,
         }).search(normalizedSearchName)
-        : sectorResults;
-      const match = candidates[0]?.item;
+        : [];
+      const bestResult = fullNameResults[0];
+      const matchedName = bestResult
+        ? searchLanguage === 'arabic'
+          ? bestResult.item.normalizedAName
+          : bestResult.item.normalizedEName
+        : '';
+      const confidence = bestResult
+        ? matchedName === normalizedSearchName
+          ? 1
+          : 1 - (bestResult.score ?? 1)
+        : 0;
+      const match = confidence >= 0.85 ? bestResult?.item : undefined;
+      if (searchName && confidence < 0.85) lowConfidenceIndexes.add(index);
+      if (!arName && match?.a_name) arName = match.a_name;
+      if (!enName && match?.e_name) enName = match.e_name;
 
       return {
+        drug_code: source.drug_code || source.code || null,
         ar_name: arName || null,
         en_name: enName || null,
         price: parseNumber(source.price),
@@ -135,4 +178,62 @@ export async function parseInventorySpreadsheet(sheetRows: unknown[][]): Promise
         active: match?.active ?? source.active ?? source.active_material ?? null,
       };
     });
+
+  if (!options.inventoryExists) {
+    const completionItems = parsedRows.flatMap((row, index) => {
+      const arName = typeof row.ar_name === 'string' ? row.ar_name.trim() : '';
+      const enName = typeof row.en_name === 'string' ? row.en_name.trim() : '';
+      const dosageForm = typeof row.dosage_form === 'string' ? row.dosage_form.trim() : '';
+      const activeMaterial = typeof row.active === 'string' ? row.active.trim() : '';
+      const unitsCount = row.units_count;
+      const incomplete = !arName || !enName || !dosageForm
+        || unitsCount === null || unitsCount === undefined || !activeMaterial;
+      if ((!incomplete && !lowConfidenceIndexes.has(index)) || (!arName && !enName)) return [];
+      return [{
+        index,
+        drug_code: typeof row.drug_code === 'string' || typeof row.drug_code === 'number'
+          ? String(row.drug_code)
+          : null,
+        ar_name: arName || null,
+        en_name: enName || null,
+        dosage_form: dosageForm || null,
+        units_count: typeof unitsCount === 'number' || typeof unitsCount === 'string'
+          ? unitsCount
+          : null,
+        active_material: activeMaterial || null,
+      }];
+    });
+
+    const batchSize = 50;
+    const maxConcurrentBatches = 4;
+    let completedBatchCount = 0;
+    const totalBatchCount = Math.ceil(completionItems.length / batchSize);
+    for (let start = 0; start < completionItems.length; start += batchSize * maxConcurrentBatches) {
+      const batches = Array.from({ length: maxConcurrentBatches }, (_, index) =>
+        completionItems.slice(start + index * batchSize, start + (index + 1) * batchSize),
+      ).filter(batch => batch.length > 0);
+      const completedBatches = await Promise.all(
+        batches.map(batch => inventoryApi.completeMissingItemsWithAI(batch)),
+      );
+      completedBatchCount += completedBatches.length;
+      options.onCompletionProgress?.(completedBatchCount, totalBatchCount);
+      for (const result of completedBatches.flat()) {
+        const row = parsedRows[result.index];
+        if (!row) throw new Error(`AI completion returned an unexpected row index: ${result.index}`);
+        if (!(typeof row.ar_name === 'string' && row.ar_name.trim()) && result.ar_name) row.ar_name = result.ar_name;
+        if (!(typeof row.en_name === 'string' && row.en_name.trim()) && result.en_name) row.en_name = result.en_name;
+        if (!(typeof row.dosage_form === 'string' && row.dosage_form.trim()) && result.dosage_form) {
+          row.dosage_form = result.dosage_form;
+        }
+        if ((row.units_count === null || row.units_count === undefined) && result.units_count !== null) {
+          row.units_count = result.units_count;
+        }
+        if (!(typeof row.active === 'string' && row.active.trim()) && result.active_material) {
+          row.active = result.active_material;
+        }
+      }
+    }
+  }
+
+  return { rows: parsedRows };
 }

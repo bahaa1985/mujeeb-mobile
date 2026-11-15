@@ -1,12 +1,38 @@
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
-export async function requestNotificationPermission(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+export type NotificationPermissionResult =
+  | { status: 'granted' }
+  | { status: 'denied'; canAskAgain: true }
+  | { status: 'settings-required'; canAskAgain: false };
 
-  const currentPermissions = await Notifications.getPermissionsAsync();
-  if (currentPermissions.granted) return true;
+export async function requestNotificationPermission(): Promise<NotificationPermissionResult> {
+  if (Platform.OS === 'web') {
+    return { status: 'settings-required', canAskAgain: false };
+  }
 
-  const requestedPermissions = await Notifications.requestPermissionsAsync();
-  return requestedPermissions.granted;
+  const current = await Notifications.getPermissionsAsync();
+  if (current.granted) return { status: 'granted' };
+
+  if (current.status === 'denied' && !current.canAskAgain) {
+    return { status: 'settings-required', canAskAgain: false };
+  }
+
+  const requested = await Notifications.requestPermissionsAsync({
+    ios: {
+      allowAlert: true,
+      allowBadge: true,
+      allowSound: true,
+    },
+  });
+
+  if (requested.granted) return { status: 'granted' };
+
+  return requested.canAskAgain
+    ? { status: 'denied', canAskAgain: true }
+    : { status: 'settings-required', canAskAgain: false };
+}
+
+export async function openNotificationSettings(): Promise<void> {
+  await Linking.openSettings();
 }
