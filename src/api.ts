@@ -5,11 +5,13 @@ import type {
   AppNotification,
   Contact,
   InventoryItem,
+  InventoryDashboardMetrics,
   InventoryCreate,
   InventoryPage,
   InventoryUpdate,
   Message,
   MessagePage,
+  MostRequestedItem,
   NotificationPage,
   Pharmacy,
   Subscription,
@@ -108,10 +110,12 @@ export const authApi = {
 };
 
 export const dashboardApi = {
-  messageCount: async () => (await api.get<Message[]>('/messages/pharmacy')).data.length,
+  messages: async () => (await api.get<Message[]>('/messages/pharmacy')).data,
+  mostRequestedItem: async () =>
+    (await api.get<MostRequestedItem | null>('/messages/most-requested-item')).data,
   inventoryCount: async () => (await api.get<number>('/inventory/pharmacy')).data,
-  usersCount: async (pharmacyId: number) => (await api.get<User[]>(`/users/all/${pharmacyId}`)).data.length,
-  orderCount: async (mobile: string) => (await api.get<number>(`/messages/orders/count/user/${encodeURIComponent(mobile)}`)).data,
+  inventoryDashboardMetrics: async (pharmacyId: number) =>
+    (await api.get<InventoryDashboardMetrics>(`/inventory/dashboard-metrics/${pharmacyId}`)).data,
 };
 
 export const messagesApi = {

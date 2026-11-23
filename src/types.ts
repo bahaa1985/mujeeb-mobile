@@ -39,6 +39,11 @@ export interface Message {
   image_url?: string | null;
 }
 
+export interface MostRequestedItem {
+  name: string;
+  count: number;
+}
+
 export interface MessagePage {
   data: Message[];
   nextCursor: string | null;
@@ -79,6 +84,11 @@ export interface InventoryItem {
 export interface InventoryPage {
   data: InventoryItem[];
   meta: { total: number; page: number; limit: number; lastPage: number };
+}
+
+export interface InventoryDashboardMetrics {
+  outOfStockCount: number;
+  lastInventoryUpload: string | null;
 }
 
 export type InventoryUpdate = Omit<InventoryItem, 'id' | 'pharmacy_id' | 'drug_code' | 'quantity'> & {
