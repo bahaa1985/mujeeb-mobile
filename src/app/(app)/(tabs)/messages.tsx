@@ -30,6 +30,10 @@ export default function MessagesScreen() {
     enabled: user?.role_id === 2,
     queryFn: () => usersApi.list(user!.pharmacy_id),
   });
+  const ownerAiMode = ownerMobile === user?.mobile
+    ? user?.ai_mode
+    : pharmacyUsers.data?.find((pharmacyUser) => pharmacyUser.mobile === ownerMobile)?.ai_mode;
+  const isAiEnabled = Boolean(ownerAiMode);
   const contacts = useQuery({
     queryKey: ['contacts', ownerMobile],
     enabled: Boolean(ownerMobile),
@@ -189,6 +193,7 @@ export default function MessagesScreen() {
               contentContainerStyle={{ flexGrow: 1, justifyContent: messageRows.length ? 'flex-start' : 'center', gap: 8, paddingVertical: 8 }}
               renderItem={({ item: message }) => {
                 const own = message.message_type === 5 || message.message_type === 6 || message.from_number === ownerMobile;
+                const captionText = (message.message ?? '').replace(/\[صورة\]/g, '').trim();
                 return (
                   <View style={{ alignItems: own ? 'flex-end' : 'flex-start' }}>
                     <View style={{
@@ -200,7 +205,7 @@ export default function MessagesScreen() {
                       borderColor: colors.border,
                     }}>
                       {message.image_url ? <Image source={{ uri: message.image_url }} style={{ width: 210, height: 170, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" /> : null}
-                      <Text style={{ color: colors.text, textAlign: 'left', writingDirection: 'auto' }}>{message.message || (message.image_url ? 'Image' : '')}</Text>
+                      {captionText ? <Text style={{ color: colors.text, textAlign: 'left', writingDirection: 'auto' }}>{captionText}</Text> : null}
                       <Text style={{ color: colors.muted, fontSize: 10, marginTop: 5, textAlign: 'right' }}>{new Date(message.created_at).toLocaleTimeString()}</Text>
                     </View>
                   </View>
@@ -211,12 +216,18 @@ export default function MessagesScreen() {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flex: 1 }}>
-            <Field label={t('messagePlaceholder')} value={draft} onChangeText={setDraft} multiline />
+            <Field
+              label={t('messagePlaceholder')}
+              value={draft}
+              onChangeText={setDraft}
+              multiline
+              editable={isAiEnabled}
+            />
           </View>
           <View style={{ width: 116, paddingBottom: 1 }}>
             <ActionButton
               title={t('sendMessage')}
-              disabled={!draft.trim()}
+              disabled={!isAiEnabled || !draft.trim()}
               loading={sendMessage.isPending}
               onPress={() => {
                 setRequestError('');

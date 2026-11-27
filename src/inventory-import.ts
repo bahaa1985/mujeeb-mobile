@@ -1,5 +1,5 @@
 import { Asset } from 'expo-asset';
-import { File } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import Fuse from 'fuse.js';
 import * as XLSX from 'xlsx';
 
@@ -64,7 +64,10 @@ async function loadDrugCard(): Promise<DrugCardEntry[]> {
     referencePromise = (async () => {
       const [asset] = await Asset.loadAsync(drugCardWorkbook);
       const uri = asset.localUri ?? asset.uri;
-      const workbook = XLSX.read(await new File(uri).arrayBuffer(), { type: 'array' });
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const workbook = XLSX.read(base64, { type: 'base64' });
       const sheet = workbook.Sheets[workbook.SheetNames[0]];
       const referenceRows = XLSX.utils.sheet_to_json<Omit<DrugCardEntry,
         'normalizedAName' | 'normalizedEName' | 'normalizedAFirstSector' | 'normalizedEFirstSector'>>(sheet);
@@ -83,10 +86,12 @@ async function loadDrugCard(): Promise<DrugCardEntry[]> {
   return referencePromise;
 }
 
-const parseNumber = (value: unknown) => {
+const parseNumber = (value: unknown, field: string, rowNumber: number) => {
   if (value === null || value === undefined || value === '') return null;
-  const parsed = Number(String(value).replace(',', '.'));
-  if (!Number.isFinite(parsed)) throw new Error('Price, quantity, and units must be valid numbers.');
+  const parsed = typeof value === 'number'
+    ? value
+    : Number.parseFloat(String(value).trim().replace(',', '.'));
+  if (!Number.isFinite(parsed)) throw new Error(`${field} in row ${rowNumber} must be a valid number.`);
   return parsed;
 };
 
@@ -171,9 +176,9 @@ export async function parseInventorySpreadsheet(
         drug_code: source.drug_code || source.code || null,
         ar_name: arName || null,
         en_name: enName || null,
-        price: parseNumber(source.price),
-        quantity: parseNumber(source.quantity),
-        units_count: match?.units ?? parseNumber(source.units_count),
+        price: parseNumber(source.price, 'Price', index + 2),
+        quantity: parseNumber(source.quantity, 'Quantity', index + 2),
+        units_count: match?.units ?? parseNumber(source.units_count, 'Units', index + 2),
         dosage_form: match?.dosage_form ?? source.dosage_form ?? null,
         active: match?.active ?? source.active ?? source.active_material ?? null,
       };

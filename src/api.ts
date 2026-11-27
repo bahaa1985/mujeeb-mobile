@@ -158,7 +158,7 @@ export const inventoryApi = {
     pharmacyId: number,
     onProgress?: (completed: number, total: number) => void,
   ) => {
-    const batchSize = 50;
+    const batchSize = 1000;
     let inserted = 0;
     let updated = 0;
     let message = '';
@@ -171,6 +171,7 @@ export const inventoryApi = {
       }>('/inventory/upload', {
         rows: rows.slice(start, start + batchSize),
         pharmacy_id: pharmacyId,
+        notify: start + batchSize >= rows.length,
       });
       inserted += result.inserted ?? 0;
       updated += result.updated ?? 0;

@@ -4,7 +4,11 @@ Expo Router client for pharmacy admins and staff pharmacists.
 
 ## Configuration
 
-Set `EXPO_PUBLIC_API_BASE_URL` to the backend URL reachable by the device when it cannot be derived from the browser host. In a web browser, the API defaults to the same hostname as the app on port `3000`, so opening Expo web from a phone at `http://<computer-lan-ip>:8081` sends API requests to `http://<computer-lan-ip>:3000`. For an Android emulator, use `http://10.0.2.2:<backend-port>`; `localhost` refers to the device itself. Physical devices using the native app need the backend's LAN or public URL.
+Local development reads `EXPO_PUBLIC_API_BASE_URL` from `.env`. The checked-in `.env.example` shows the current LAN URL; update it in `.env` if your computer's IP or backend port changes. `localhost` refers to the device itself, so a physical device needs the computer's LAN URL. For an Android emulator, use `http://10.0.2.2:3000`.
+
+For an EAS preview APK, set `EXPO_PUBLIC_API_BASE_URL` in the EAS project's **preview** environment variables to the backend's public URL (for example, its Render URL). The `preview` build profile uses EAS's preview environment. Local `.env` files are not uploaded to cloud builds. This `EXPO_PUBLIC_` value is included in the app bundle, so use it only for public configuration such as an API URL, never for secrets.
+
+In a web browser, the API defaults to the same hostname as the app on port `3000`, so opening Expo web from a phone at `http://<computer-lan-ip>:8081` sends API requests to `http://<computer-lan-ip>:3000`.
 
 Optional Supabase Realtime support uses `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`. Without these values, conversations refresh every 15 seconds.
 

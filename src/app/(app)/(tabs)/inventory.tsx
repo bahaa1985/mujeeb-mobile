@@ -1,6 +1,6 @@
 import { isAxiosError } from 'axios';
 import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as XLSX from 'xlsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -188,8 +188,10 @@ export default function InventoryScreen() {
         setError(t('fileTypeError'));
         return;
       }
-      const buffer = await new File(asset.uri).arrayBuffer();
-      const workbook = XLSX.read(buffer, { type: 'array' });
+      const base64 = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const workbook = XLSX.read(base64, { type: 'base64' });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
       const sheetRows = XLSX.utils.sheet_to_json<unknown[]>(firstSheet, {
         header: 1,
