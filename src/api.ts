@@ -1,4 +1,5 @@
 import { create, isAxiosError } from 'axios';
+import { Platform } from 'react-native';
 
 import { authTokenStorage } from '@/storage';
 import type {
@@ -18,9 +19,9 @@ import type {
   User,
 } from '@/types';
 
-const defaultApiBaseUrl = typeof window === 'undefined'
-  ? 'http://localhost:3000'
-  : `${window.location.protocol}//${window.location.hostname}:3000`;
+const defaultApiBaseUrl = Platform.OS === 'web' && typeof window !== 'undefined' && window.location
+  ? `${window.location.protocol}//${window.location.hostname}:3000`
+  : 'http://localhost:3000';
 
 const api = create({
   baseURL: process.env.EXPO_PUBLIC_API_BASE_URL || defaultApiBaseUrl,
@@ -136,6 +137,10 @@ export const inventoryApi = {
   count: async () => (await api.get<number>('/inventory/pharmacy')).data,
   list: async (params: { page: number; limit: number; search: string; stock: 'all' | 'in' | 'out' }) =>
     (await api.get<InventoryPage>('/inventory', { params })).data,
+  getByDrugCode: async (drugCode: string) =>
+    (await api.get<{ data: InventoryItem | null }>('/inventory/search/drug-code', {
+      params: { drug_code: drugCode },
+    })).data.data,
   completeMissingItemsWithAI: async (items: {
     index: number;
     drug_code?: string | null;

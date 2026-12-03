@@ -61,7 +61,9 @@ export default function InventoryScreen() {
   const [editError, setEditError] = useState('');
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
+  const [drugCode, setDrugCode] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState<string | null>(null);
+  const [submittedDrugCode, setSubmittedDrugCode] = useState<string | null>(null);
   const [stock, setStock] = useState<StockFilter>('all');
   const [filterOptionsOpen, setFilterOptionsOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -96,7 +98,31 @@ export default function InventoryScreen() {
       setPage(targetPage);
       setPageInput(String(targetPage));
       setSubmittedSearch(targetSearch);
+      setSubmittedDrugCode(null);
       setStock(targetStock);
+    } catch (reason) {
+      if (requestId === inventoryRequestId.current) {
+        setInventoryError(errorMessage(reason, t('requestFailed')));
+      }
+    } finally {
+      if (requestId === inventoryRequestId.current) setInventoryLoading(false);
+    }
+  };
+  const loadInventoryByDrugCode = async (targetDrugCode: string) => {
+    const requestId = ++inventoryRequestId.current;
+    setInventoryLoading(true);
+    setInventoryError('');
+    try {
+      const item = await inventoryApi.getByDrugCode(targetDrugCode);
+      if (requestId !== inventoryRequestId.current) return;
+      setInventoryPage({
+        data: item ? [item] : [],
+        meta: { total: item ? 1 : 0, page: 1, limit: 20, lastPage: 1 },
+      });
+      setPage(1);
+      setPageInput('1');
+      setSubmittedSearch(null);
+      setSubmittedDrugCode(targetDrugCode);
     } catch (reason) {
       if (requestId === inventoryRequestId.current) {
         setInventoryError(errorMessage(reason, t('requestFailed')));
@@ -122,6 +148,7 @@ export default function InventoryScreen() {
       setPageInput('1');
       setInventoryPage(null);
       setSubmittedSearch(null);
+      setSubmittedDrugCode(null);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['inventory-count'] }),
       ]);
@@ -146,7 +173,8 @@ export default function InventoryScreen() {
       setEditingItem(null);
       setEditDraft(null);
       await queryClient.invalidateQueries({ queryKey: ['inventory-count'] });
-      if (submittedSearch !== null) await loadInventory(page, submittedSearch, stock);
+      if (submittedDrugCode !== null) await loadInventoryByDrugCode(submittedDrugCode);
+      else if (submittedSearch !== null) await loadInventory(page, submittedSearch, stock);
     },
     onError: (reason) => {
       setSuccess('');
@@ -161,7 +189,8 @@ export default function InventoryScreen() {
       setError('');
       setNewItemDraft(null);
       await queryClient.invalidateQueries({ queryKey: ['inventory-count'] });
-      await loadInventory(1, submittedSearch ?? '', stock);
+      if (submittedDrugCode !== null) await loadInventoryByDrugCode(submittedDrugCode);
+      else await loadInventory(1, submittedSearch ?? '', stock);
     },
     onError: (reason) => {
       setSuccess('');
@@ -234,6 +263,14 @@ export default function InventoryScreen() {
     setEditingItem(null);
     setEditDraft(null);
     void loadInventory(1, search.trim(), stock);
+  };
+
+  const searchInventoryByDrugCode = () => {
+    setEditingItem(null);
+    setEditDraft(null);
+    const code = drugCode.trim();
+    if (!code) return;
+    void loadInventoryByDrugCode(code);
   };
 
   const goToInventoryPage = () => {
@@ -418,6 +455,15 @@ export default function InventoryScreen() {
         returnKeyType="search"
       />
       <ActionButton title={t('searchButton')} onPress={searchInventory} loading={inventoryLoading} />
+      <Field
+        label={t('drugCode')}
+        value={drugCode}
+        onChangeText={setDrugCode}
+        autoCapitalize="none"
+        onSubmitEditing={searchInventoryByDrugCode}
+        returnKeyType="search"
+      />
+      <ActionButton title={t('searchByDrugCode')} onPress={searchInventoryByDrugCode} loading={inventoryLoading} />
       <ErrorBanner message={inventoryError} />
       <View style={{ gap: 8 }}>
         <Pressable
@@ -453,7 +499,8 @@ export default function InventoryScreen() {
                   onPress={() => {
                     setStock(option.value);
                     setFilterOptionsOpen(false);
-                    if (submittedSearch !== null) void loadInventory(1, submittedSearch, option.value);
+                    if (submittedDrugCode !== null) void loadInventoryByDrugCode(submittedDrugCode);
+                    else if (submittedSearch !== null) void loadInventory(1, submittedSearch, option.value);
                   }}
                   style={{
                     minHeight: 48,
