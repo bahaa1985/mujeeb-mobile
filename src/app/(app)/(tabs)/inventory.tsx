@@ -7,24 +7,14 @@ import { useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { errorMessage, inventoryApi } from '@/api';
+import { InventoryCreateItemSection, type InventoryDraft } from '@/components/InventoryCreateItemSection';
+import { InventorySearchSection, type StockFilter } from '@/components/InventorySearchSection';
+import { InventoryUploadSection, type InventoryRow } from '@/components/InventoryUploadSection';
 import { parseInventorySpreadsheet } from '@/inventory-import';
 import { useAuth } from '@/providers/auth-provider';
 import { useSettings } from '@/providers/settings-provider';
 import type { InventoryCreate, InventoryItem, InventoryPage, InventoryUpdate } from '@/types';
 import { ActionButton, AppText, Card, EmptyState, ErrorBanner, Field, LoadingInline, PageHeader, Screen, useColors } from '@/ui';
-
-type InventoryRow = Record<string, unknown>;
-type StockFilter = 'all' | 'in' | 'out';
-type InventoryDraft = {
-  en_name: string;
-  ar_name: string;
-  active_material: string;
-  dosage_form: string;
-  drug_type: string;
-  price: string;
-  units_count: string;
-  quantity: 0 | 1;
-};
 
 const createInventoryDraft = (item: InventoryItem): InventoryDraft => ({
   en_name: item.en_name ?? '',
@@ -282,35 +272,6 @@ export default function InventoryScreen() {
     void loadInventory(targetPage, submittedSearch ?? '', stock);
   };
 
-  const renderPagination = () => inventoryPage && inventoryPage.meta.lastPage > 1 ? (
-    <View style={{ gap: 8 }}>
-      <View className="flex-row items-center justify-between gap-3">
-        <View className="flex-1">
-          <ActionButton title={t('previous')} variant="secondary" disabled={page <= 1 || inventoryLoading} onPress={() => void loadInventory(page - 1, submittedSearch ?? '', stock)} />
-        </View>
-        <AppText muted>{page} / {inventoryPage.meta.lastPage}</AppText>
-        <View className="flex-1">
-          <ActionButton title={t('next')} variant="secondary" disabled={page >= inventoryPage.meta.lastPage || inventoryLoading} onPress={() => void loadInventory(page + 1, submittedSearch ?? '', stock)} />
-        </View>
-      </View>
-      <View className="flex-row items-end gap-3">
-        <View className="flex-1">
-          <Field
-            label={t('inventoryPage')}
-            value={pageInput}
-            onChangeText={setPageInput}
-            keyboardType="number-pad"
-            onSubmitEditing={goToInventoryPage}
-            returnKeyType="go"
-          />
-        </View>
-        <View className="flex-1">
-          <ActionButton title={t('goToPage')} variant="secondary" disabled={inventoryLoading} onPress={goToInventoryPage} />
-        </View>
-      </View>
-    </View>
-  ) : null;
-
   const changeDraft = <K extends keyof InventoryDraft>(field: K, value: InventoryDraft[K]) => {
     setEditDraft((current) => current ? { ...current, [field]: value } : current);
   };
@@ -375,152 +336,76 @@ export default function InventoryScreen() {
           <Text style={{ color: colors.text, fontSize: 30, fontWeight: '800' }}>{count.data ?? 0}</Text>
         )}
       </Card>
-      <Card>
-        <AppText style={{ fontWeight: '700', fontSize: 17 }}>{t('chooseFile')}</AppText>
-        <AppText muted>Supported formats: .xlsx, .xls, .csv</AppText>
-        <ActionButton title={t('chooseFile')} variant="secondary" onPress={() => void chooseFile()} />
-        {completionProgress ? (
-          <AppText muted>
-            {t('aiCompletionProgress')}: {completionProgress.completed}/{completionProgress.total}
-          </AppText>
-        ) : null}
-        {uploadProgress ? (
-          <AppText muted>
-            {t('uploadProgress')}: {uploadProgress.completed}/{uploadProgress.total}
-          </AppText>
-        ) : null}
-        {fileName ? <AppText style={{ fontWeight: '600' }}>{fileName} · {rows.length} rows</AppText> : null}
-        {rows.length > 0 ? (
-          <>
-            <AppText style={{ fontWeight: '700' }}>Preview</AppText>
-            {rows.slice(0, 5).map((row, index) => (
-              <View key={index} style={{ borderTopWidth: index ? 1 : 0, borderColor: colors.border, paddingTop: index ? 9 : 0, gap: 2 }}>
-                <AppText>{String(row.ar_name || row.en_name || '—')}</AppText>
-                <AppText muted>Price {String(row.price ?? '—')} · Quantity {String(row.quantity ?? '—')}</AppText>
-              </View>
-            ))}
-            {rows.length > 5 ? <AppText muted>+ {rows.length - 5} more rows</AppText> : null}
-            <ActionButton title={t('upload')} onPress={() => upload.mutate()} loading={upload.isPending} />
-          </>
-        ) : null}
-      </Card>
-      <Card>
-        <AppText style={{ fontWeight: '700', fontSize: 17 }}>{t('addInventoryItem')}</AppText>
-        <AppText muted>{t('drugCode')}: —</AppText>
-        {newItemDraft ? (
-          <>
-            <Field label={t('englishName')} value={newItemDraft.en_name} onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, en_name: value } : current)} />
-            <Field label={t('arabicName')} value={newItemDraft.ar_name} onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, ar_name: value } : current)} />
-            <Field label={t('activeMaterial')} value={newItemDraft.active_material} onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, active_material: value } : current)} />
-            <Field label={t('dosageForm')} value={newItemDraft.dosage_form} onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, dosage_form: value } : current)} />
-            <Field label={t('drugType')} value={newItemDraft.drug_type} onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, drug_type: value } : current)} />
-            <Field label={t('price')} value={newItemDraft.price} keyboardType="decimal-pad" onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, price: value } : current)} />
-            <Field label={t('unitsCount')} value={newItemDraft.units_count} keyboardType="decimal-pad" onChangeText={(value) => setNewItemDraft((current) => current ? { ...current, units_count: value } : current)} />
-            <AppText style={{ fontWeight: '700' }}>{t('availability')}</AppText>
-            <View className="flex-row gap-2">
-              {([{ value: 1, label: t('inStock') }, { value: 0, label: t('outOfStock') }] as const).map((option) => (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: newItemDraft.quantity === option.value }}
-                  onPress={() => setNewItemDraft((current) => current ? { ...current, quantity: option.value } : current)}
-                  className="flex-1 items-center rounded-lg border px-2 py-3"
-                  style={{
-                    borderRadius: 12, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 8, marginVertical: 8,
-                    borderColor: newItemDraft.quantity === option.value ? colors.primary : colors.border,
-                    backgroundColor: newItemDraft.quantity === option.value ? colors.primarySoft : colors.surface,
-                  }}
-                >
-                  <Text style={{ color: colors.text, fontWeight: '600', textAlign: 'center' }}>{option.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <ErrorBanner message={error} />
-            <ActionButton title={t('saveInventoryItem')} onPress={saveNewInventoryItem} loading={createItem.isPending} />
-            <ActionButton title={t('cancel')} variant="secondary" disabled={createItem.isPending} onPress={() => setNewItemDraft(null)} />
-          </>
-        ) : (
-          <ActionButton title={t('addInventoryItem')} variant="secondary" onPress={() => setNewItemDraft(createEmptyInventoryDraft())} />
-        )}
-      </Card>
+      {/* Inventory spreadsheet upload section directly below the item count. */}
+      <InventoryUploadSection
+        fileName={fileName}
+        rows={rows}
+        completionProgress={completionProgress}
+        uploadProgress={uploadProgress}
+        uploading={upload.isPending}
+        onChooseFile={() => void chooseFile()}
+        onUpload={() => upload.mutate()}
+        labels={{
+          title: t('chooseFile'),
+          formats: 'Supported formats: .xlsx, .xls, .csv',
+          completion: t('aiCompletionProgress'),
+          uploadProgress: t('uploadProgress'),
+          preview: 'Preview',
+          upload: t('upload'),
+        }}
+      />
+      {/* New inventory item form below the upload section. */}
+      <InventoryCreateItemSection
+        draft={newItemDraft}
+        setDraft={setNewItemDraft}
+        error={error}
+        saving={createItem.isPending}
+        onStart={() => setNewItemDraft(createEmptyInventoryDraft())}
+        onSave={saveNewInventoryItem}
+        onCancel={() => setNewItemDraft(null)}
+      />
       <ErrorBanner message={error} />
       {success ? <Text style={{ color: colors.success, fontWeight: '600' }}>{success}</Text> : null}
-      <AppText style={{ fontWeight: '700', fontSize: 17 }}>{t('currentInventory')}</AppText>
-      <Field
-        label={t('searchInventory')}
-        value={search}
-        onChangeText={setSearch}
-        autoCapitalize="none"
-        onSubmitEditing={searchInventory}
-        returnKeyType="search"
+      {/* Search, stock filters, and pagination before the inventory results. */}
+      <InventorySearchSection
+        search={search}
+        onSearchChange={setSearch}
+        onSearch={searchInventory}
+        drugCode={drugCode}
+        onDrugCodeChange={setDrugCode}
+        onSearchByDrugCode={searchInventoryByDrugCode}
+        loading={inventoryLoading}
+        error={inventoryError}
+        stock={stock}
+        filterOptions={filterOptions}
+        filterOptionsOpen={filterOptionsOpen}
+        direction={direction}
+        onToggleFilterOptions={() => setFilterOptionsOpen((open) => !open)}
+        onSelectStock={(nextStock) => {
+          setStock(nextStock);
+          setFilterOptionsOpen(false);
+          if (submittedDrugCode !== null) void loadInventoryByDrugCode(submittedDrugCode);
+          else if (submittedSearch !== null) void loadInventory(1, submittedSearch, nextStock);
+        }}
+        page={page}
+        lastPage={inventoryPage?.meta.lastPage ?? 1}
+        pageInput={pageInput}
+        onPageInputChange={setPageInput}
+        onGoToPage={goToInventoryPage}
+        onPreviousPage={() => void loadInventory(page - 1, submittedSearch ?? '', stock)}
+        onNextPage={() => void loadInventory(page + 1, submittedSearch ?? '', stock)}
+        labels={{
+          title: t('currentInventory'),
+          searchInventory: t('searchInventory'),
+          searchButton: t('searchButton'),
+          drugCode: t('drugCode'),
+          searchByDrugCode: t('searchByDrugCode'),
+          inventoryPage: t('inventoryPage'),
+          goToPage: t('goToPage'),
+          previous: t('previous'),
+          next: t('next'),
+        }}
       />
-      <ActionButton title={t('searchButton')} onPress={searchInventory} loading={inventoryLoading} />
-      <Field
-        label={t('drugCode')}
-        value={drugCode}
-        onChangeText={setDrugCode}
-        autoCapitalize="none"
-        onSubmitEditing={searchInventoryByDrugCode}
-        returnKeyType="search"
-      />
-      <ActionButton title={t('searchByDrugCode')} onPress={searchInventoryByDrugCode} loading={inventoryLoading} />
-      <ErrorBanner message={inventoryError} />
-      <View style={{ gap: 8 }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: filterOptionsOpen }}
-          onPress={() => setFilterOptionsOpen((open) => !open)}
-          style={{
-            minHeight: 48,
-            flexDirection: direction === 'rtl' ? 'row-reverse' : 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: filterOptionsOpen ? colors.primary : colors.border,
-            backgroundColor: colors.surface,
-            paddingHorizontal: 14,
-          }}
-        >
-          <Text style={{ color: colors.text, fontWeight: '600' }}>
-            {filterOptions.find((option) => option.value === stock)?.label}
-          </Text>
-          <Text style={{ color: colors.muted }}>{filterOptionsOpen ? '▲' : '▼'}</Text>
-        </Pressable>
-        {filterOptionsOpen ? (
-          <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: colors.surface, overflow: 'hidden' }}>
-            {filterOptions.map((option) => {
-              const selected = stock === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    setStock(option.value);
-                    setFilterOptionsOpen(false);
-                    if (submittedDrugCode !== null) void loadInventoryByDrugCode(submittedDrugCode);
-                    else if (submittedSearch !== null) void loadInventory(1, submittedSearch, option.value);
-                  }}
-                  style={{
-                    minHeight: 48,
-                    justifyContent: 'center',
-                    paddingHorizontal: 14,
-                    borderBottomWidth: option.value === 'out' ? 0 : 1,
-                    borderBottomColor: colors.border,
-                    backgroundColor: selected ? colors.primarySoft : colors.surface,
-                  }}
-                >
-                  <Text style={{ color: selected ? colors.primary : colors.text, fontWeight: selected ? '700' : '500' }}>
-                    {option.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-      </View>
-      {renderPagination()}
       {inventoryLoading ? <LoadingInline /> : inventoryPage?.data.length ? (
         <View className="gap-2">
           {inventoryPage.data.map((item) => (
@@ -537,7 +422,6 @@ export default function InventoryScreen() {
               <ActionButton title={t('editInventoryItem')} variant="secondary" onPress={() => beginEditing(item)} />
             </Card>
           ))}
-          {renderPagination()}
         </View>
       ) : inventoryPage ? <EmptyState title={t('emptyInventory')} /> : null}
       {editingItem && editDraft ? (

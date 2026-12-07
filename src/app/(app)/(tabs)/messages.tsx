@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 
 import { errorMessage, messagesApi, usersApi } from '@/api';
+import { ContactsList } from '@/components/ContactsList';
+import { MessageItem } from '@/components/MessageItem';
 import { realtimeClient } from '@/realtime';
 import { useAuth } from '@/providers/auth-provider';
 import { useSettings } from '@/providers/settings-provider';
@@ -135,27 +137,26 @@ export default function MessagesScreen() {
             </View>
           </Card>
         ) : null}
-        <Field label={t('searchContacts')} value={search} onChangeText={setSearch} autoCapitalize="none" />
-        {contacts.isLoading ? <LoadingInline /> : contacts.isError ? (
-          <Card><ErrorBanner message={t('requestFailed')} /><ActionButton title={t('retry')} onPress={() => void contacts.refetch()} /></Card>
-        ) : matchingContacts.length === 0 ? <EmptyState title={t('noContacts')} /> : (
-          <View style={{ gap: 8 }}>
-            {matchingContacts.map((contact) => (
-              <Pressable key={contact.id} onPress={() => { setSelectedContactNumber(contact.contact_mobile); setRequestError(''); }}>
-                <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  {/* <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ color: colors.primary, fontWeight: '800' }}>{(contact.contact_name || contact.contact_mobile).slice(0, 1)}</Text>
-                  </View> */}
-                  <View style={{ flex: 1 }}>
-                    {contact.contact_name && <AppText style={{ fontWeight: '700' }}>{contact.contact_name}</AppText>}
-                    {contact.contact_name === null && <AppText>{contact.contact_mobile}</AppText>}
-                  </View>
-                  {blockedNumbers.has(contact.contact_mobile) ? <AppText muted>●</AppText> : null}
-                </Card>
-              </Pressable>
-            ))}
-          </View>
-        )}
+        {/* Contact search and results below the employee selector. */}
+        <ContactsList
+          contacts={matchingContacts}
+          search={search}
+          onSearchChange={setSearch}
+          blockedNumbers={blockedNumbers}
+          loading={contacts.isLoading}
+          error={contacts.isError}
+          onRetry={() => void contacts.refetch()}
+          labels={{
+            search: t('searchContacts'),
+            requestFailed: t('requestFailed'),
+            retry: t('retry'),
+            empty: t('noContacts'),
+          }}
+          onSelect={(contact) => {
+            setSelectedContactNumber(contact.contact_mobile);
+            setRequestError('');
+          }}
+        />
       </Screen>
     );
   }
@@ -193,23 +194,8 @@ export default function MessagesScreen() {
               contentContainerStyle={{ flexGrow: 1, justifyContent: messageRows.length ? 'flex-start' : 'center', gap: 8, paddingVertical: 8 }}
               renderItem={({ item: message }) => {
                 const own = message.message_type === 5 || message.message_type === 6 || message.from_number === ownerMobile;
-                const captionText = (message.message ?? '').replace(/\[صورة\]/g, '').trim();
-                return (
-                  <View style={{ alignItems: own ? 'flex-end' : 'flex-start' }}>
-                    <View style={{
-                      maxWidth: '88%',
-                      padding: 11,
-                      borderRadius: 12,
-                      backgroundColor: own ? colors.primarySoft : colors.surface,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                    }}>
-                      {message.image_url ? <Image source={{ uri: message.image_url }} style={{ width: 210, height: 170, borderRadius: 8, marginBottom: 6 }} resizeMode="cover" /> : null}
-                      {captionText ? <Text style={{ color: colors.text, textAlign: 'left', writingDirection: 'auto' }}>{captionText}</Text> : null}
-                      <Text style={{ color: colors.muted, fontSize: 10, marginTop: 5, textAlign: 'right' }}>{new Date(message.created_at).toLocaleTimeString()}</Text>
-                    </View>
-                  </View>
-                );
+                // Individual message bubble inside the conversation list.
+                return <MessageItem message={message} own={own} />;
               }}
             />
           )}

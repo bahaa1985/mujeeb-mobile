@@ -16,7 +16,7 @@
     },
     "production": {
       "android": {
-        "appBundle": true
+        "buildType": "app-bundle"
       },
       "autoIncrement": true
     }

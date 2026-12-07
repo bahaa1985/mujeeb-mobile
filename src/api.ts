@@ -222,6 +222,15 @@ export const usersApi = {
   savePushToken: async (fcmToken: string) => api.post('/users/update-fcm-token', { fcmToken }),
 };
 
+export const evolutionApi = {
+  createInstance: async (data: { user_id: number; instance_name: string; mobile: string }) =>
+    (await api.post('/evolution/create', data)).data,
+  getPairingCode: async (instanceName: string) =>
+    (await api.get<{ pairingCode?: string | null; base64?: string | null }>('/evolution/pairing-code', {
+      params: { instance_name: instanceName },
+    })).data,
+};
+
 export const subscriptionApi = {
   current: async (pharmacyId: number) => {
     const { data } = await api.get<{ data: Subscription[] }>('/subscriptions/list');
