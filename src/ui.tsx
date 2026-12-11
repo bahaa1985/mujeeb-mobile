@@ -150,6 +150,7 @@ export function ActionButton({
           borderColor,
           opacity: disabled || loading ? 0.55 : isPressed ? 0.84 : 1,
           transform: [{ scale: isPressed ? 0.99 : 1 }],
+          marginTop:18,
         },
       ]}
     >

@@ -55,9 +55,9 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
   const unreadNotifications = useQuery({
-    queryKey: ['notifications', 'badge', user?.id],
+    queryKey: ['notifications', 'badge', user?.id, user?.pharmacy_id],
     enabled: Boolean(user?.id),
-    queryFn: () => notificationsApi.list(1, 1),
+    queryFn: () => notificationsApi.list(1, user!.pharmacy_id, 1),
   });
   const unreadCount = unreadNotifications.data?.unreadCount ?? 0;
 

@@ -3,7 +3,7 @@ import { isAxiosError } from 'axios';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { z } from 'zod';
 
 import { errorMessage } from '@/api';
@@ -60,7 +60,7 @@ export default function LoginScreen() {
   });
 
   return (
-    <View className="flex-1" style={{ backgroundColor: colors.background }}>
+    <View className="flex-1" style={{ backgroundColor: colors.background, height: '100%' }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         className="flex-1"
@@ -77,48 +77,65 @@ export default function LoginScreen() {
           keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         >
           <View
-            className="w-full  max-w-md self-center rounded-lg p-4 shadow-xl"
-            style={{ backgroundColor: colors.surface, minHeight: 300 }}
+            // className="my-auto w-full items-center gap-4"
+            style={{marginVertical:'50%', width:'100%', }}
           >
-            <Text style={{ color: colors.muted, fontSize: 14, textAlign: 'center', marginVertical: 8 }}>
-              {t('loginWelcome')}
-            </Text>
-            <View className="gap-3">
-              <ErrorBanner message={requestError} />
-              <Controller
-                control={control}
-                name="mobile"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <Field
-                    label={t('mobile')}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    keyboardType="phone-pad"
-                    autoComplete="tel"
-                    textContentType="telephoneNumber"
-                    placeholder="20123456789"
-                    error={errors.mobile?.message}
+            <Image
+              source={require('@/assets/brand/login-splash.jpg')}
+              style={{ width: 128, height: 128, marginHorizontal: 'auto', marginBottom:16,borderRadius:10 }}
+              resizeMode="contain"
+              accessibilityLabel="Mujeeb logo"
+            />
+            <View
+              className="w-full max-w-md self-center rounded-lg p-4 shadow-xl"
+              style={{  minHeight: 300, borderRadius:10 }}
+            >
+              <Text style={{ color: colors.muted, fontSize: 14, textAlign: 'center', marginVertical: 8 }}>
+                {t('loginWelcome')}
+              </Text>
+              <View className="flex flex-col gap-4">
+                <ErrorBanner message={requestError} />
+                <View style={{ width: '90%', marginHorizontal: 'auto' }}>
+                  <Controller
+                    control={control}
+                    name="mobile" 
+                    render={({ field: { value, onChange, onBlur } }) => (
+                      <Field
+                        label={t('mobile')}
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        keyboardType="phone-pad"
+                        autoComplete="tel"
+                        textContentType="telephoneNumber"
+                        placeholder="20123456789"
+                        error={errors.mobile?.message}
+                      />
+                    )}
                   />
-                )}
-              />
-              <Controller
-                control={control}
-                name="password"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <Field
-                    label={t('password')}
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    secureTextEntry
-                    autoComplete="password"
-                    textContentType="password"
-                    error={errors.password?.message}
+                </View>
+                <View style={{ width: '90%', marginHorizontal: 'auto' }}>
+                  <Controller
+                    control={control}
+                    name="password"
+                    render={({ field: { value, onChange, onBlur } }) => (
+                      <Field
+                        label={t('password')}
+                        value={value}
+                        onChangeText={onChange}
+                        onBlur={onBlur}
+                        secureTextEntry
+                        autoComplete="password"
+                        textContentType="password"
+                        error={errors.password?.message}
+                      />
+                    )}
                   />
-                )}
-              />
-              <ActionButton variant="primary" title={t('login')} onPress={onSubmit} loading={submitting} />
+                </View>
+                <View style={{ width: '90%', marginHorizontal: 'auto' }}>
+                  <ActionButton variant="primary" title={t('login')} onPress={onSubmit} loading={submitting} />
+                </View>
+              </View>
             </View>
           </View>
         </ScrollView>

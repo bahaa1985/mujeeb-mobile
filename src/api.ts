@@ -201,8 +201,8 @@ export const inventoryApi = {
 };
 
 export const notificationsApi = {
-  list: async (page: number, limit = 20) =>
-    (await api.get<NotificationPage>('/notifications', { params: { page, limit } })).data,
+  list: async (page: number, pharmacyId: number, limit = 20) =>
+    (await api.get<NotificationPage>('/notifications', { params: { page, limit, pharmacyId } })).data,
   markAllRead: () => api.patch('/notifications/read'),
 };
 

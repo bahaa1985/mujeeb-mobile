@@ -4,17 +4,20 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { notificationsApi } from '@/api';
+import { useAuth } from '@/providers/auth-provider';
 import { useSettings } from '@/providers/settings-provider';
 import { ActionButton, AppText, Card, EmptyState, ErrorBanner, LoadingInline, PageHeader, Screen, useColors } from '@/ui';
 
 export default function NotificationsScreen() {
+  const { user } = useAuth();
   const { t, language } = useSettings();
   const colors = useColors();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const notificationQuery = useQuery({
-    queryKey: ['notifications', page],
-    queryFn: () => notificationsApi.list(page, 20),
+    queryKey: ['notifications', page, user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: () => notificationsApi.list(page, user!.pharmacy_id),
   });
   const markRead = useMutation({
     mutationFn: () => notificationsApi.markAllRead(),

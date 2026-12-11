@@ -30,7 +30,7 @@ export function WhatsAppInstanceModal({ user, visible, onClose, onConnected }: W
 
   const connectWhatsApp = useMutation({
     mutationFn: async (target: User) => {
-      const instanceName = target.instance_name || `${target.username}_${target.id}`;
+      const instanceName = target.instance_name?.split(' ')?.join('_') || `${target.username.split(' ')?.join('_')}_${target.id}`;
       if (!target.instance_name) {
         await evolutionApi.createInstance({
           user_id: target.id,
