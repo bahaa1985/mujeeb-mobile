@@ -6,7 +6,8 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -15,7 +16,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://mujeeb-02il.onrender.com"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "android": {
@@ -24,7 +26,8 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://mujeeb-02il.onrender.com"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {
