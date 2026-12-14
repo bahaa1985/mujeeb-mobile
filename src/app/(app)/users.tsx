@@ -28,10 +28,13 @@ const editUserSchema = z.object({
 type EditUserForm = z.infer<typeof editUserSchema>;
 
 export default function UsersScreen() {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const { t } = useSettings();
   const colors = useColors();
   const queryClient = useQueryClient();
+  const activeUsersCount = user?.activeUsersCount ?? 0;
+  const maxUsers = user?.maxUsers ?? 0;
+  const isUserLimitReached = user?.role_id === 2 && activeUsersCount >= maxUsers;
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [requestError, setRequestError] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
@@ -67,7 +70,18 @@ export default function UsersScreen() {
   const closeConnection = () => setSelectedUserId(null);
   const create = useMutation({
     mutationFn: (values: CreateUserForm) => usersApi.create({ ...values, pharmacy_id: user!.pharmacy_id, role_id: 3 }),
-    onSuccess: async () => {
+    onSuccess: async (createdUser) => {
+      if (
+        user?.role_id === 2 &&
+        typeof createdUser.activeUsersCount === 'number' &&
+        typeof createdUser.maxUsers === 'number'
+      ) {
+        updateUser({
+          ...user,
+          activeUsersCount: createdUser.activeUsersCount,
+          maxUsers: createdUser.maxUsers,
+        });
+      }
       reset();
       setRequestError('');
       await invalidateUsers();
@@ -80,7 +94,18 @@ export default function UsersScreen() {
       mobile: values.mobile,
       ...(values.password ? { password: values.password } : {}),
     }),
-    onSuccess: async () => {
+    onSuccess: async (updatedUser) => {
+      if (
+        user?.role_id === 2 &&
+        typeof updatedUser.activeUsersCount === 'number' &&
+        typeof updatedUser.maxUsers === 'number'
+      ) {
+        updateUser({
+          ...user,
+          activeUsersCount: updatedUser.activeUsersCount,
+          maxUsers: updatedUser.maxUsers,
+        });
+      }
       setEditingUser(null);
       setRequestError('');
       await invalidateUsers();
@@ -89,12 +114,41 @@ export default function UsersScreen() {
   });
   const setUserActive = useMutation({
     mutationFn: ({ id, active }: { id: number; active: boolean }) => usersApi.update(id, { is_active: active }),
-    onSuccess: async () => {
+    onSuccess: async (updatedUser) => {
+      if (
+        user?.role_id === 2 &&
+        typeof updatedUser.activeUsersCount === 'number' &&
+        typeof updatedUser.maxUsers === 'number'
+      ) {
+        updateUser({
+          ...user,
+          activeUsersCount: updatedUser.activeUsersCount,
+          maxUsers: updatedUser.maxUsers,
+        });
+      }
       setRequestError('');
       await invalidateUsers();
     },
     onError: (reason) => setRequestError(errorMessage(reason, t('requestFailed'))),
   });
+
+  const handleCreateUser = (values: CreateUserForm) => {
+    if (user?.role_id === 2 && isUserLimitReached) {
+      setRequestError(t(maxUsers > 0 ? 'userLimitReached' : 'noActiveSubscription'));
+      return;
+    }
+    setRequestError('');
+    create.mutate(values);
+  };
+
+  const handleUserActivation = (id: number, active: boolean) => {
+    if (active && user?.role_id === 2 && isUserLimitReached) {
+      setRequestError(t(maxUsers > 0 ? 'userLimitReached' : 'noActiveSubscription'));
+      return;
+    }
+    setRequestError('');
+    setUserActive.mutate({ id, active });
+  };
 
   if (user?.role_id !== 2) return <Redirect href="/(app)/(tabs)/profile" />;
 
@@ -104,10 +158,30 @@ export default function UsersScreen() {
       <ErrorBanner message={requestError} />
       <Card>
         <AppText style={{ fontWeight: '700', fontSize: 17 }}>{t('createStaff')}</AppText>
+        <View style={{
+          alignSelf: 'flex-start',
+          borderRadius: 16,
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+          backgroundColor: isUserLimitReached ? colors.danger + '18' : colors.primarySoft,
+        }}>
+          <Text style={{
+            color: isUserLimitReached ? colors.danger : colors.primary,
+            fontSize: 12,
+            fontWeight: '700',
+          }}>
+            {t('activeUsersCount')}: {activeUsersCount}/{maxUsers}
+          </Text>
+        </View>
+        {isUserLimitReached ? (
+          <AppText style={{ color: colors.danger, fontSize: 13 }}>
+            {t(maxUsers > 0 ? 'userLimitReached' : 'noActiveSubscription')}
+          </AppText>
+        ) : null}
         <Controller control={control} name="username" render={({ field }) => <Field label={t('username')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} error={errors.username?.message} />} />
         <Controller control={control} name="mobile" render={({ field }) => <Field label={t('mobile')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} keyboardType="phone-pad" error={errors.mobile?.message} />} />
         <Controller control={control} name="password" render={({ field }) => <Field label={t('password')} value={field.value} onChangeText={field.onChange} onBlur={field.onBlur} secureTextEntry error={errors.password?.message} />} />
-        <ActionButton title={t('create')} onPress={handleSubmit((values) => create.mutate(values))} loading={create.isPending} />
+        <ActionButton title={t('create')} onPress={handleSubmit(handleCreateUser)} loading={create.isPending} disabled={isUserLimitReached} />
       </Card>
       <View style={{ gap: 12 }}>
         <AppText style={{ fontWeight: '700', fontSize: 18 }}>{t('staffMembers')}</AppText>
@@ -170,7 +244,8 @@ export default function UsersScreen() {
                     title={pharmacyUser.is_active ? t('deactivate') : t('activate')}
                     variant={pharmacyUser.is_active ? 'danger' : 'primary'}
                     loading={setUserActive.isPending}
-                    onPress={() => setUserActive.mutate({ id: pharmacyUser.id, active: !pharmacyUser.is_active })}
+                    disabled={!pharmacyUser.is_active && isUserLimitReached}
+                    onPress={() => handleUserActivation(pharmacyUser.id, !pharmacyUser.is_active)}
                   />
                 </View>
               ) : null}

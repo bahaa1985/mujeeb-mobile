@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 import { authApi, setUnauthorizedHandler } from '@/api';
 import { openNotificationSettings } from '@/notifications';
 import { registerPushToken } from '@/registerPushToken';
-import { authTokenStorage } from '@/storage';
+import { authTokenStorage, userLimitStorage } from '@/storage';
 import { useSettings } from '@/providers/settings-provider';
 import type { User } from '@/types';
 
@@ -60,6 +60,9 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     authOperationId.current += 1;
     setUser(null);
     setLoading(false);
+    void userLimitStorage.clear().catch((error: unknown) => {
+      console.warn('Could not clear the stored user limit state:', error);
+    });
   }), []);
 
   useEffect(() => {
@@ -67,12 +70,37 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     const operationId = ++authOperationId.current;
     void authTokenStorage.get()
       .then(async (token) => {
-        if (!token) return null;
+        if (!token) {
+          await userLimitStorage.clear();
+          return null;
+        }
         const currentUser = await authApi.currentUser();
         if (currentUser.role_id !== 2 && currentUser.role_id !== 3) {
           await authTokenStorage.clear();
+          await userLimitStorage.clear();
           return null;
         }
+        if (currentUser.role_id === 2) {
+          const storedLimits = await userLimitStorage.get();
+          const restoredUser = {
+            ...currentUser,
+            activeUsersCount: currentUser.activeUsersCount ?? storedLimits?.activeUsersCount,
+            maxUsers: currentUser.maxUsers ?? storedLimits?.maxUsers,
+          };
+          if (
+            typeof restoredUser.activeUsersCount === 'number' &&
+            typeof restoredUser.maxUsers === 'number'
+          ) {
+            void userLimitStorage.set({
+              activeUsersCount: restoredUser.activeUsersCount,
+              maxUsers: restoredUser.maxUsers,
+            }).catch((error: unknown) => {
+              console.warn('Could not persist the refreshed user limit state:', error);
+            });
+          }
+          return restoredUser;
+        }
+        await userLimitStorage.clear();
         return currentUser;
       })
       .then((currentUser) => {
@@ -101,10 +129,25 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     try {
       const loggedInUser = await authApi.login(mobile, password);
       if (loggedInUser.role_id !== 2 && loggedInUser.role_id !== 3) {
-        if (operationId === authOperationId.current) await authTokenStorage.clear();
+        if (operationId === authOperationId.current) {
+          await authTokenStorage.clear();
+          await userLimitStorage.clear();
+        }
         throw new Error('This app is for pharmacy admins and staff pharmacists.');
       }
       if (operationId === authOperationId.current) {
+        if (
+          loggedInUser.role_id === 2 &&
+          typeof loggedInUser.activeUsersCount === 'number' &&
+          typeof loggedInUser.maxUsers === 'number'
+        ) {
+          await userLimitStorage.set({
+            activeUsersCount: loggedInUser.activeUsersCount,
+            maxUsers: loggedInUser.maxUsers,
+          });
+        } else {
+          await userLimitStorage.clear();
+        }
         setUser(loggedInUser);
         void registerAuthenticatedDevice();
       }
@@ -120,9 +163,25 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       await authApi.logout();
     } finally {
       if (operationId === authOperationId.current) {
-        await authTokenStorage.clear();
+        await Promise.all([authTokenStorage.clear(), userLimitStorage.clear()]);
         setUser(null);
       }
+    }
+  }, []);
+
+  const updateUser = useCallback((updatedUser: User) => {
+    setUser(updatedUser);
+    if (
+      updatedUser.role_id === 2 &&
+      typeof updatedUser.activeUsersCount === 'number' &&
+      typeof updatedUser.maxUsers === 'number'
+    ) {
+      void userLimitStorage.set({
+        activeUsersCount: updatedUser.activeUsersCount,
+        maxUsers: updatedUser.maxUsers,
+      }).catch((error: unknown) => {
+        console.warn('Could not persist the updated user limit state:', error);
+      });
     }
   }, []);
 
@@ -131,8 +190,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     loading,
     login,
     logout,
-    updateUser: setUser,
-  }), [user, loading, login, logout]);
+    updateUser,
+  }), [user, loading, login, logout, updateUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

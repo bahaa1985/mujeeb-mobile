@@ -9,6 +9,8 @@ export interface User {
   is_active: boolean;
   instance_name?: string | null;
   instance_status?: string | null;
+  activeUsersCount?: number;
+  maxUsers?: number;
 }
 
 export interface Pharmacy {
